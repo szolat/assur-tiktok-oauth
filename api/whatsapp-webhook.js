@@ -1,4 +1,4 @@
-// Webhook de WhatsApp Cloud API -> CRM ASSUR.
+// Webhook de Meta (WhatsApp Cloud API, Messenger e Instagram) -> CRM ASSUR.
 // GET: verificación de Meta (hub.mode / hub.verify_token / hub.challenge).
 // POST: valida la firma (si META_APP_SECRET está configurado) y reenvía el
 // payload al receptor de Apps Script, que lo registra en la hoja "CRM ASSUR".
@@ -45,9 +45,16 @@ export default async function handler(req, res) {
   let payload;
   try { payload = JSON.parse(raw.toString('utf8') || '{}'); } catch { return res.status(400).send('Bad JSON'); }
 
-  // Solo reenvía cambios con mensajes entrantes; los estados (sent/delivered/read) se ignoran.
+  // Reenvía al CRM: WhatsApp (mensajes entrantes y ecos del celular), Messenger,
+  // DM y comentarios de Instagram y comentarios de la página. Los estados
+  // (sent/delivered/read) y otros eventos se ignoran.
   const hasMessages = (payload.entry || []).some((e) =>
-    (e.changes || []).some((c) => c.field === 'messages' && (c.value?.messages || []).length));
+    (e.changes || []).some((c) =>
+      (c.field === 'messages' && (c.value?.messages || []).length) ||
+      (c.field === 'smb_message_echoes' && (c.value?.message_echoes || []).length) ||
+      (c.field === 'feed' && c.value?.item === 'comment' && c.value?.verb === 'add') ||
+      c.field === 'comments') ||
+    (e.messaging || []).some((m) => m.message && m.message.mid));
 
   let forwarded = null;
   if (hasMessages && process.env.CRM_INTAKE_URL && process.env.CRM_INTAKE_SECRET) {
